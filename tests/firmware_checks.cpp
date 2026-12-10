@@ -98,6 +98,39 @@ static void TestBypassAndCeiling()
     assert(delay.Process(0.12f) == 0.12f);
 }
 
+static void TestFeedbackDecay()
+{
+    Delay delay;
+    // A short constant burst exercises near-DC loop gain without relying on
+    // a single impulse peak, which also depends on the tone filter.
+    for (float tone : {0.0f, 1.0f})
+    {
+        Settings s{20.0f, 1.0f, 1.0f, tone, true, false};
+        delay.Init(ring, s);
+        for (int i = 0; i < 960; ++i)
+            delay.Process(0.5f);
+
+        float previous = 1.0f;
+        for (int repeat = 0; repeat < 200; ++repeat)
+        {
+            float peak = 0.0f;
+            for (int i = 0; i < 960; ++i)
+            {
+                const float out = delay.Process(0.0f);
+                assert(std::isfinite(out));
+                assert(std::fabs(out) <= 1.0f);
+                if (std::fabs(out) > peak)
+                    peak = std::fabs(out);
+            }
+            if (repeat == 0)
+                assert(peak > 0.4f);
+            assert(peak <= previous + 0.00001f);
+            previous = peak;
+        }
+        assert(previous < 0.00001f);
+    }
+}
+
 static void TestControls()
 {
     Controls controls;
@@ -147,7 +180,8 @@ int main()
     TestTransition(false);
     TestTransition(true);
     TestBypassAndCeiling();
+    TestFeedbackDecay();
     TestControls();
     std::cout << "PASS: exact and fractional echo timing, ring wrap at 2 s, feedback and tone, "
-                 "both time transitions, bypass and feedback ceiling, tap/debounce/tick wrap.\n";
+                 "both time transitions, bypass, feedback ceiling and decay, tap/debounce/tick wrap.\n";
 }
